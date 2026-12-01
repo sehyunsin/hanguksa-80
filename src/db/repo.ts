@@ -10,6 +10,7 @@ import {
   type DailyRecord,
   type ExamResult,
   type MasteryRecord,
+  type PlanField,
   type Settings,
   type WrongCause,
 } from '../engine/model';
@@ -31,6 +32,15 @@ export async function getSettings(d: StudyDB = db): Promise<Settings> {
 export async function saveSettings(patch: Partial<Settings>, d: StudyDB = db) {
   const s = await getSettings(d);
   await d.settings.put({ ...s, ...patch, id: 'main' });
+}
+
+/** 사용자가 학습 계획 항목을 바꿀 때: 바꾼 시각을 항목별로 남겨 기기 간 동기화에서 최신 값을 고른다 */
+export async function savePlan(patch: Partial<Pick<Settings, PlanField>>, d: StudyDB = db) {
+  const s = await getSettings(d);
+  const now = Date.now();
+  const planStamps = { ...s.planStamps };
+  for (const k of Object.keys(patch) as PlanField[]) planStamps[k] = now;
+  await d.settings.put({ ...s, ...patch, planStamps, id: 'main' });
 }
 
 /** 저장된 기록 중 현재 콘텐츠에 있는 개념만 사용(콘텐츠 업데이트로 개념이 빠져도 앱이 멈추지 않게). 기록 자체는 지우지 않음. */

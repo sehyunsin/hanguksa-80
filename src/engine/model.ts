@@ -191,7 +191,13 @@ export interface Settings {
   createdAt: number;
   askCause: boolean;
   initialWeakConceptIds: string[];
+  /** 사용자가 학습 계획 항목을 마지막으로 바꾼 시각(항목별) — 기기 간 동기화에서 항목마다 최신 값 판단 */
+  planStamps?: Partial<Record<PlanField, number>>;
 }
+
+/** 기기 간에 맞추는 학습 계획 항목(화면 테마는 기기마다 따로) */
+export const PLAN_FIELDS = ['startDate', 'examDate', 'dailyMinutes', 'sessionMinutes', 'askCause'] as const;
+export type PlanField = (typeof PLAN_FIELDS)[number];
 
 export const DEFAULT_SETTINGS = (today: string): Settings => ({
   id: 'main',

@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { getSettings } from './db/repo';
 import './index.css';
+import { initAutoSync } from './sync/sync';
 
 registerSW({ immediate: true });
 
@@ -14,6 +15,8 @@ navigator.storage?.persist?.().catch(() => {});
 getSettings()
   .catch((e) => console.error(e))
   .finally(() => {
+    // 기기 간 동기화(연결한 기기만): 앱을 열 때·다시 볼 때·떠날 때 자동
+    initAutoSync();
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <App />

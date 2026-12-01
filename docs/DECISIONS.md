@@ -8,6 +8,9 @@
 
 ## 2. 콘텐츠와 학습 기록 분리
 - 콘텐츠(단원·개념·사실)는 앱 번들의 TypeScript 데이터, 학습 기록은 IndexedDB. 기록은 **개념 ID로만** 콘텐츠를 참조 → 콘텐츠를 고쳐도 기록이 초기화되지 않음.
+- **기기 간 동기화 = 사용자 GitHub 계정의 비밀 Gist**(2026-12-01 사용자 선택). 서버가 없는 GitHub Pages 앱이라 별도 백엔드 없이 이미 있는 GitHub 계정을 씀. 기기마다 'gist' 권한만 있는 토큰을 사용자가 직접 만들어 붙여 넣고, 토큰은 그 기기 localStorage에만(백업·동기화 파일에 넣지 않음). 동기화 파일은 gzip+base64(학습 기록이 수 MB로 늘어도 API 1MB 응답 한도 안, 넘으면 raw 주소로 받음).
+  - 합치기 규칙(`src/sync/merge.ts`): 개념 숙련도는 마지막으로 공부한 기기, 응답·오답·시험 기록은 합집합(같은 시각·개념·유형이면 같은 기록), 일일 기록·혼동 짝은 항목별 큰 값, 학습 계획 설정은 항목별로 마지막에 바꾼 기기(바꾼 적 없으면 더 많이 쓴 기기), 화면 테마는 기기별. **번갈아 쓰는 경우**(앱을 열 때 받고 떠날 때 올림)에 정확하고, 같은 기록을 여러 번 합쳐도 중복되지 않음. 두 기기에서 동시에 공부하면 그날 공부 시간이 적게 잡힐 수 있음(기록 자체는 모두 남음).
+  - 받은 기록은 그 순간의 기기 값과 다시 합쳐 넣어, 동기화 중에 푼 문제가 덮어써지지 않게 함. 비밀 Gist는 목록·검색에 안 나오지만 암호화는 아님(주소를 알면 학습 기록을 볼 수 있음, 개인정보는 없음) — 화면에 안내.
 - 요구사항 19절의 테이블 대응: `mastery`(mastery+review_schedule), `history`(learning_history), `wrongs`(wrong_answers), `daily`(daily_goals), `exams`(exam_results), `papers`/`paperFiles`(exam_papers), `settings`(user_settings), `confusions`(개념 혼동 쌍). eras·units·lessons·concepts·persons·events·artifacts·sources·concept_relations는 정적 콘텐츠의 필드(`kind`, `era`, `confusers`, `refs`)로 표현. questions·choices는 저장하지 않고 사실에서 그때그때 생성.
 
 ## 3. 문제를 “사실(fact)”에서 생성

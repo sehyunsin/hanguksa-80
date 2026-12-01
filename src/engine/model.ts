@@ -129,7 +129,8 @@ export interface DailyRecord {
   newConcepts: number;
 }
 
-export type ExamKind = 'official' | 'generated';
+/** official 실제 기출 · generated 창작 모의고사(50문항) · unit 단원 시험(학습 지도) */
+export type ExamKind = 'official' | 'generated' | 'unit';
 /** exam_results (학습 문제 정답률과 별도로 저장) */
 export interface ExamResult {
   id?: number;
@@ -150,6 +151,8 @@ export interface ExamResult {
   isEvaluation: boolean;
   /** 창작 모의고사: 문항별 개념(취약 분석용) */
   conceptIds?: string[];
+  /** 단원 시험: 단원 ID */
+  unitId?: string;
   points?: number[];
 }
 

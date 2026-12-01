@@ -2,7 +2,7 @@
 import { CONCEPTS } from '../content';
 import { unitShare } from '../content/exams';
 import { EXAM_FORMAT } from '../content/official';
-import type { AnswerKeyItem, ExamResult } from './model';
+import type { AnswerKeyItem, ExamResult, MasteryRecord } from './model';
 import { Balancer, genWho, generate, type GenCtx, type QKind, type Question } from './questions';
 import { shuffle, type Rng } from './util';
 
@@ -249,6 +249,60 @@ export function generateMockExam(rng: Rng, onlyIds?: Set<string>): MockQuestion[
     }
   }
   return qs.map((q, i) => ({ q, pts: pts[i] }));
+}
+
+// ── 단원 시험(학습 지도) ──────────────────────────────────
+/** 단원 시험이 열리는 단원 숙련 평균(아직 배우지 않은 개념은 0으로 계산) */
+export const UNIT_EXAM_UNLOCK = 3;
+
+export function unitMasteryAverage(unitId: string, mastery: Map<string, MasteryRecord>): number {
+  const cs = CONCEPTS.filter((c) => c.unitId === unitId);
+  return cs.length ? cs.reduce((a, c) => a + (mastery.get(c.id)?.level ?? 0), 0) / cs.length : 0;
+}
+
+/** 문항 수 = 단원 개념 수(10~20문항), 제한 시간 = 실제 시험과 같은 문항당 1.6분 */
+export const unitExamSize = (conceptCount: number) => Math.min(20, Math.max(10, conceptCount));
+export const unitExamMinutes = (questions: number) => Math.ceil((questions * EXAM_FORMAT.minutes) / EXAM_FORMAT.questions);
+
+/**
+ * 그 단원 개념으로만 만든 5지선다 시험. 개념이 겹치지 않게(A등급부터 고루) 뽑고,
+ * 문항은 실제 시험처럼 시대(커리큘럼) 순서. 모든 문항 같은 배점(100점 환산).
+ */
+export function generateUnitExam(unitId: string, rng: Rng): MockQuestion[] {
+  const cs = CONCEPTS.filter((c) => c.unitId === unitId);
+  const n = unitExamSize(cs.length);
+  const ctx: GenCtx = { rng, balancer: new Balancer(rng) };
+  const tierRank = { A: 0, B: 1, C: 2 } as const;
+  const order = shuffle(cs, rng).sort((a, b) => tierRank[a.tier] - tierRank[b.tier]);
+  const used = new Map<string, Set<string>>();
+  const qs: Question[] = [];
+  // 개념이 문항 수보다 적거나 5지선다를 못 만드는 개념이 있으면 다른 유형으로 한 바퀴 더
+  for (let pass = 0; pass < 3 && qs.length < n; pass++) {
+    for (const c of order) {
+      if (qs.length >= n) break;
+      const done = used.get(c.id) ?? new Set<string>();
+      if (pass === 0 && done.size) continue;
+      const kinds = shuffle<QKind>(['clue5', 'clue5', 'wrong5', 'order5'], rng).filter((k) => !done.has(k));
+      let q: Question | null = kinds.length ? generate(c, kinds, ctx) : null;
+      if (!q || !q.numbered || q.choices?.length !== 5 || done.has(q.kind)) {
+        const who = done.has('mc_who') ? null : genWho(c, ctx, 5);
+        q = who && who.choices?.length === 5 ? who : null;
+      }
+      if (!q) continue;
+      done.add(q.kind);
+      used.set(c.id, done);
+      qs.push(q);
+    }
+  }
+  const rank = new Map(CONCEPTS.map((c) => [c.id, c.order]));
+  return qs.sort((a, b) => rank.get(a.conceptId)! - rank.get(b.conceptId)!).map((q) => ({ q, pts: 1 }));
+}
+
+/** 단원 시험 채점: 맞힌 비율을 100점으로 환산 */
+export function scoreUnitExam(qs: MockQuestion[], answers: (number | null)[]): ScoreResult {
+  const correctness = qs.map((x, i) => answers[i] === mockAnswerIndex(x.q));
+  const correctCount = correctness.filter(Boolean).length;
+  return { score: qs.length ? Math.round((100 * correctCount) / qs.length) : 0, maxScore: 100, correctCount, correctness };
 }
 
 export function mockAnswerIndex(q: Question): number {

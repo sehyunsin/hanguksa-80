@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { CONCEPTS, CONCEPT_MAP, UNITS } from '../src/content';
-import { generateMockExam, gradeLabel, parseAnswerKeyText, readiness, scoreAnswers, validateKey } from '../src/engine/exam';
+import {
+  generateMockExam,
+  generateUnitExam,
+  gradeLabel,
+  mockAnswerIndex,
+  parseAnswerKeyText,
+  readiness,
+  scoreAnswers,
+  scoreUnitExam,
+  UNIT_EXAM_UNLOCK,
+  unitExamMinutes,
+  unitExamSize,
+  unitMasteryAverage,
+  validateKey,
+} from '../src/engine/exam';
 import type { ExamResult, MasteryRecord } from '../src/engine/model';
 import { makePlan, pickNewConcepts, unitSchedule } from '../src/engine/planner';
 import {
@@ -325,5 +339,49 @@ describe('묶음 개념 보호', () => {
   it('여러 주체를 묶은 개념은 자료형(clue5) 문제를 만들지 않는다', async () => {
     const { UMBRELLA_IDS } = await import('../src/content');
     for (const id of UMBRELLA_IDS) expect(genClue5(CONCEPT_MAP.get(id)!, ctx(1))).toBeNull();
+  });
+});
+
+describe('단원 시험(학습 지도)', () => {
+  it('모든 단원: 그 단원 개념으로만, 개념이 겹치지 않는 5지선다(정답 1개), 시대 순서, 10~20문항', () => {
+    for (const u of UNITS) {
+      const cs = CONCEPTS.filter((c) => c.unitId === u.id);
+      for (let seed = 1; seed <= 4; seed++) {
+        const ex = generateUnitExam(u.id, mulberry32(seed * 31 + u.no));
+        expect(ex.length, u.id).toBe(unitExamSize(cs.length));
+        expect(ex.length).toBeGreaterThanOrEqual(10);
+        expect(ex.length).toBeLessThanOrEqual(20);
+        expect(ex.every((x) => CONCEPT_MAP.get(x.q.conceptId)!.unitId === u.id)).toBe(true);
+        expect(new Set(ex.map((x) => x.q.conceptId)).size).toBe(ex.length);
+        for (const x of ex) {
+          expect(x.q.choices).toHaveLength(5);
+          expect(x.q.choices!.filter((c) => c.correct)).toHaveLength(1);
+        }
+        const orders = ex.map((x) => CONCEPT_MAP.get(x.q.conceptId)!.order);
+        expect(orders).toEqual(orders.slice().sort((a, b) => a - b));
+      }
+    }
+  });
+  it('채점은 맞힌 비율을 100점으로 환산, 제한 시간은 실제 시험과 같은 문항당 1.6분', () => {
+    const ex = generateUnitExam('u1', mulberry32(9));
+    const right = ex.map((x) => mockAnswerIndex(x.q));
+    expect(scoreUnitExam(ex, right)).toMatchObject({ score: 100, maxScore: 100, correctCount: ex.length });
+    const half = right.map((a, i) => (i < Math.ceil(ex.length / 2) ? a : null));
+    expect(scoreUnitExam(ex, half).score).toBe(Math.round((100 * Math.ceil(ex.length / 2)) / ex.length));
+    expect(unitExamMinutes(50)).toBe(80);
+    expect(unitExamMinutes(20)).toBe(32);
+  });
+  it('숙련 평균 3.0(아직 안 배운 개념은 0)이 되어야 열린다', () => {
+    const t = Date.UTC(2026, 11, 1);
+    const cs = CONCEPTS.filter((c) => c.unitId === 'u1');
+    const at = (lv: number) => ({ ...markIntroduced(newMastery('x', t), t), level: lv });
+    const all3 = new Map(cs.map((c) => [c.id, { ...at(3), conceptId: c.id }]));
+    expect(unitMasteryAverage('u1', all3)).toBe(3);
+    expect(unitMasteryAverage('u1', all3) >= UNIT_EXAM_UNLOCK).toBe(true);
+    const missing = new Map([...all3].slice(1));
+    expect(unitMasteryAverage('u1', missing)).toBeLessThan(UNIT_EXAM_UNLOCK);
+    // 높은 숙련 개념이 낮은 개념을 메워도 평균 3.0이면 열림
+    const mixed = new Map(cs.map((c, i) => [c.id, { ...at(i === 0 ? 2 : i === 1 ? 4 : 3), conceptId: c.id }]));
+    expect(unitMasteryAverage('u1', mixed)).toBe(3);
   });
 });

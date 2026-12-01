@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { officialKey } from '../content/exams';
 import { db, type MockState } from '../db/db';
 import { saveExamResult } from '../db/repo';
-import { mockAnswerIndex, scoreAnswers, validateKey } from '../engine/exam';
+import { mockAnswerIndex, scoreAnswers, scoreUnitExam, validateKey } from '../engine/exam';
 import type { AnswerKeyItem } from '../engine/model';
 import { dayKey } from '../engine/util';
 import { Button, Icon, Sheet, cx } from '../ui/kit';
@@ -56,6 +56,31 @@ export default function ExamRunner() {
     if (submitted.current) return;
     submitted.current = true;
     const elapsed = Math.floor((Date.now() - m.startedAt) / 1000);
+    if (m.kind === 'unit') {
+      // 단원 시험: 맞힌 비율을 100점으로 환산(문항 배점 없음)
+      const s = scoreUnitExam(m.questions!, m.answers);
+      const id = await saveExamResult({
+        ts: Date.now(),
+        day: dayKey(),
+        kind: 'unit',
+        unitId: m.unitId,
+        title: m.title,
+        score: s.score,
+        maxScore: s.maxScore,
+        correctCount: s.correctCount,
+        total: m.questions!.length,
+        durationSec: Math.min(elapsed, m.limitSec + 5),
+        limitSec: m.limitSec,
+        withinTime: elapsed <= m.limitSec + 5,
+        answers: m.answers,
+        correctness: s.correctness,
+        isEvaluation: false,
+        conceptIds: m.questions!.map((x) => x.q.conceptId),
+      });
+      await db.mock.delete('mock');
+      go(`exam/result/${id}`);
+      return;
+    }
     let key: AnswerKeyItem[] | undefined;
     if (m.kind === 'generated') key = m.questions!.map((x) => ({ ans: mockAnswerIndex(x.q), pts: x.pts }));
     else {
@@ -94,6 +119,8 @@ export default function ExamRunner() {
   }
 
   const answered = mock.answers.filter((a) => a !== null).length;
+  const total = mock.answers.length;
+  const leave = mock.kind === 'unit' && mock.unitId ? `map/${mock.unitId}` : 'exam';
   const mm = Math.max(0, Math.floor(remaining / 60));
   const ss = Math.max(0, remaining % 60);
 
@@ -102,7 +129,7 @@ export default function ExamRunner() {
       <div className="safe-top sticky top-0 z-20 -mx-4 flex items-center gap-3 border-b border-line bg-bg/95 px-4 pb-2 backdrop-blur">
         <button
           onClick={() => {
-            if (confirm('시험을 잠시 나갈까요? 시간은 계속 흐릅니다.')) go('exam');
+            if (confirm('시험을 잠시 나갈까요? 시간은 계속 흐릅니다.')) go(leave);
           }}
           className="p-1 text-muted"
           aria-label="나가기"
@@ -116,7 +143,7 @@ export default function ExamRunner() {
         </div>
       </div>
 
-      {mock.kind === 'generated' ? (
+      {mock.questions ? (
         <GeneratedPaper mock={mock} cur={cur} setCur={setCur} setAnswer={setAnswer} />
       ) : (
         <OfficialPaper round={mock.round!} />
@@ -148,11 +175,11 @@ export default function ExamRunner() {
           )}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={() => setOmr(true)}>
-              답안지 ({answered}/50)
+              답안지 ({answered}/{total})
             </Button>
             <Button
               onClick={() => {
-                if (confirm(answered < 50 ? `${50 - answered}문항이 비어 있어요. 제출할까요?` : '제출할까요?')) submit(mock);
+                if (confirm(answered < total ? `${total - answered}문항이 비어 있어요. 제출할까요?` : '제출할까요?')) submit(mock);
               }}
             >
               제출
@@ -186,13 +213,15 @@ export default function ExamRunner() {
 function GeneratedPaper({ mock, cur, setCur, setAnswer }: { mock: MockState; cur: number; setCur: (n: number) => void; setAnswer: (i: number, a: number) => Promise<void> }) {
   const item = mock.questions![cur];
   const q = item.q;
+  const last = mock.questions!.length - 1;
   return (
     <div className="pt-3">
       <div className="mb-2 flex items-center justify-between text-sm text-muted">
         <span>
-          {cur + 1}/50 · [{item.pts}점]
+          {cur + 1}/{last + 1}
+          {mock.kind === 'generated' && ` · [${item.pts}점]`}
         </span>
-        <span>창작 문항(실제 기출 아님)</span>
+        <span>{mock.kind === 'unit' ? '단원 시험 · ' : ''}창작 문항(실제 기출 아님)</span>
       </div>
       <h2 className="text-[18px] leading-7 font-extrabold">
         {cur + 1}. {q.prompt}
@@ -214,7 +243,7 @@ function GeneratedPaper({ mock, cur, setCur, setAnswer }: { mock: MockState; cur
         <Button variant="outline" onClick={() => setCur(Math.max(0, cur - 1))} disabled={cur === 0}>
           이전
         </Button>
-        <Button variant="soft" onClick={() => setCur(Math.min(49, cur + 1))} disabled={cur === 49}>
+        <Button variant="soft" onClick={() => setCur(Math.min(last, cur + 1))} disabled={cur === last}>
           다음
         </Button>
       </div>

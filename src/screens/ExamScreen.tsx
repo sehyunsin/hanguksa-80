@@ -146,7 +146,7 @@ export default function ExamScreen({ resultId }: { resultId?: number }) {
       </Section>
 
       <Section title="시험 기록">
-        {exams.length === 0 ? <Empty>아직 응시 기록이 없어요.</Empty> : <ScoreChart exams={exams} />}
+        {exams.length === 0 ? <Empty>아직 응시 기록이 없어요.</Empty> : exams.some((e) => e.kind !== 'unit') && <ScoreChart exams={exams.filter((e) => e.kind !== 'unit')} />}
         <div className="mt-2 space-y-2">
           {exams
             .slice()
@@ -158,12 +158,18 @@ export default function ExamScreen({ resultId }: { resultId?: number }) {
                   <div>
                     <div className="font-bold">{e.title}</div>
                     <div className="text-xs text-muted">
-                      {e.day} · {e.kind === 'official' ? (e.isEvaluation ? '실제 기출 · 평가' : '실제 기출 · 연습') : '창작 문항'} · {Math.round(e.durationSec / 60)}분{!e.withinTime && ' · 시간 초과'}
+                      {e.day} · {e.kind === 'official' ? (e.isEvaluation ? '실제 기출 · 평가' : '실제 기출 · 연습') : e.kind === 'unit' ? '단원 시험' : '창작 문항'} · {Math.round(e.durationSec / 60)}분{!e.withinTime && ' · 시간 초과'}
                     </div>
                   </div>
                   <div className="text-right">
                     <div className="text-2xl font-black tabular-nums">{e.score}</div>
-                    <div className={cx('text-xs font-bold', e.score >= 60 ? 'text-ok' : 'text-bad')}>{gradeLabel(e.score)}</div>
+                    {e.kind === 'unit' ? (
+                      <div className="text-xs font-bold text-muted">
+                        {e.correctCount}/{e.total} 정답
+                      </div>
+                    ) : (
+                      <div className={cx('text-xs font-bold', e.score >= 60 ? 'text-ok' : 'text-bad')}>{gradeLabel(e.score)}</div>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -354,10 +360,14 @@ function ResultView({ id }: { id: number }) {
       <Card className="text-center">
         <div className="text-sm text-muted">{r.title}</div>
         <div className="mt-1 text-6xl font-black tabular-nums">{r.score}</div>
-        <div className={cx('text-lg font-extrabold', r.score >= 60 ? 'text-ok' : 'text-bad')}>{gradeLabel(r.score)}</div>
+        {r.kind === 'unit' ? (
+          <div className="text-lg font-extrabold text-muted">단원 시험 · 100점 환산</div>
+        ) : (
+          <div className={cx('text-lg font-extrabold', r.score >= 60 ? 'text-ok' : 'text-bad')}>{gradeLabel(r.score)}</div>
+        )}
         <div className="mt-2 text-sm text-muted">
           {r.correctCount}/{r.total}문항 · {Math.floor(r.durationSec / 60)}분 {r.durationSec % 60}초 {r.withinTime ? '· 시간 내 완료' : '· 시간 초과'}
-          {r.kind === 'generated' && ' · 창작 문항(실제 기출 아님)'}
+          {r.kind !== 'official' && ' · 창작 문항(실제 기출 아님)'}
         </div>
       </Card>
       <Section title={`틀린 문항 ${wrongIdx.length}`}>

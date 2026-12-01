@@ -36,14 +36,17 @@ export interface SyncConfig {
 const KEY = 'hanguksa-sync';
 let memConfig: SyncConfig | null = null;
 
+// localStorage가 기준. 메모리 값은 localStorage를 아예 쓸 수 없을 때만 쓴다
+// (저장소에서 지운 설정이 메모리에서 되살아나지 않도록).
 export function loadConfig(): SyncConfig | null {
   try {
-    const s = globalThis.localStorage?.getItem(KEY);
-    if (s) return JSON.parse(s) as SyncConfig;
+    const ls = globalThis.localStorage;
+    if (!ls) return memConfig;
+    const s = ls.getItem(KEY);
+    return s ? (JSON.parse(s) as SyncConfig) : null;
   } catch {
-    /* 저장소를 못 쓰면 메모리 값 */
+    return memConfig;
   }
-  return memConfig;
 }
 
 function saveConfig(c: SyncConfig | null) {

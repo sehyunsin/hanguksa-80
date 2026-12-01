@@ -75,7 +75,7 @@ export function badges(p: {
   }
   const s = streak(p.daily);
   for (const n of [3, 7, 30]) out.push({ id: `streak-${n}`, label: `${n}일 연속 학습`, desc: '하루 10분 이상 연속 학습', earned: s >= n, progress: `${s}/${n}` });
-  out.push({ id: 'first-mock', label: '첫 실전 모의고사', desc: '실전 시험을 처음 끝까지 응시', earned: p.exams.length > 0 });
+  out.push({ id: 'first-mock', label: '첫 실전 모의고사', desc: '실전 시험을 처음 끝까지 응시', earned: p.exams.some((e) => e.kind !== 'unit') });
   out.push({ id: 'pass-3', label: '3급 점수 돌파', desc: '실제 기출 모의고사 60점 이상', earned: p.exams.some((e) => e.kind === 'official' && e.score >= 60) });
   return out;
 }

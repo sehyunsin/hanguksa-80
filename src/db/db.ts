@@ -33,7 +33,9 @@ export interface SessionState {
 
 export interface MockState {
   id: 'mock';
-  kind: 'official' | 'generated';
+  kind: 'official' | 'generated' | 'unit';
+  /** 단원 시험: 단원 ID */
+  unitId?: string;
   round?: number;
   title: string;
   questions?: { q: import('../engine/questions').Question; pts: number }[];

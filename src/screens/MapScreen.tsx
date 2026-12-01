@@ -19,7 +19,7 @@ export default function MapScreen({ openUnit }: { openUnit?: string }) {
   return (
     <div>
       <Header title="학습 지도" />
-      <p className="mb-4 px-1 text-sm text-muted">시대 순서대로 진행해요. 이미 배운 단원이나 앞으로 배울 레슨도 자유롭게 열어 볼 수 있어요.</p>
+      <p className="mb-4 px-1 text-sm text-muted">시대 순서대로 진행해요. 날짜가 권장 일정을 지나도 앞 단원을 다 배워야 다음 단원으로 넘어가요. 이미 배운 단원이나 앞으로 배울 레슨도 자유롭게 열어 볼 수 있어요.</p>
       <ol className="relative space-y-3 before:absolute before:top-4 before:bottom-4 before:left-[27px] before:w-1 before:rounded-full before:bg-line">
         {UNITS.map((u) => {
           const cs = CONCEPTS.filter((c) => c.unitId === u.id);
@@ -43,7 +43,7 @@ export default function MapScreen({ openUnit }: { openUnit?: string }) {
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-muted">
                       UNIT {u.no}
-                      {sched && ` · Day ${sched.startDay}–${sched.endDay}`}
+                      {sched && ` · 권장 Day ${sched.startDay}–${sched.endDay}`}
                     </div>
                     <div className="truncate text-[17px] font-extrabold">{u.title}</div>
                     <div className="truncate text-xs text-muted">{u.subtitle}</div>

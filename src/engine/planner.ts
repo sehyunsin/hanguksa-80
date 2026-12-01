@@ -50,6 +50,8 @@ export interface Plan {
   currentUnitId: string;
   expectedIntroduced: number;
   introduced: number;
+  /** 아직 배우지 않은 개념 수 */
+  remaining: number;
   behind: number;
   newQuota: number;
   priorityMode: boolean;
@@ -101,13 +103,15 @@ export function makePlan(p: {
 
   const introducedSet = new Set([...p.mastery.values()].filter((m) => m.level > 0).map((m) => m.conceptId));
   const introduced = introducedSet.size;
+  const remaining = CONCEPTS.length - introduced;
 
+  // 단계는 날짜가 아니라 진도로 넘어간다: 아직 배울 개념이 남아 있으면 기본 학습을 이어 가고,
+  // 모두 배웠으면(날짜가 일러도) 기출·오답 단계로. 시험 직전 구간(pastEnd 이후)만 날짜로 실전 단계.
   let phase: Plan['phase'];
   if (dayIndex < 1) phase = 0;
   else if (daysLeft < 0) phase = 4;
-  else if (dayIndex <= learnEnd) phase = 1;
-  else if (dayIndex <= pastEnd) phase = 2;
-  else phase = 3;
+  else if (dayIndex > pastEnd) phase = 3;
+  else phase = remaining > 0 ? 1 : 2;
 
   // 해당 날짜가 끝날 때까지 소개되어 있어야 할 개념 수
   const expectedBy = (day: number) =>
@@ -115,7 +119,6 @@ export function makePlan(p: {
   // 밀린 정도는 '어제까지' 기준으로 계산(오늘 분량은 아직 밀린 것이 아님)
   const expectedIntroduced = expectedBy(dayIndex - 1);
   const behind = Math.max(0, expectedIntroduced - introduced);
-  const remaining = CONCEPTS.length - introduced;
   const perDayBase = Math.ceil(CONCEPTS.length / learnEnd);
 
   const scale = p.dailyMinutes / 80;
@@ -135,11 +138,11 @@ export function makePlan(p: {
     budgets.new = Math.round(10 * scale);
     budgets.apply -= Math.round(10 * scale);
   }
-  const priorityMode = behind > perDayBase * 1.5 || phase >= 2;
+  // 시험 직전 구간에만 남은 개념을 기출 빈도 순으로, 레슨도 짧게. 그 전에는 밀려도 배우던 순서 그대로.
+  const priorityMode = phase === 3;
 
-  const currentUnit =
-    units.find((u) => dayIndex >= u.startDay && dayIndex <= u.endDay)?.unitId ??
-    (dayIndex < 1 ? 'u1' : nextUnintroducedUnit(introducedSet) ?? 'u10');
+  // 진행 중 단원 = 날짜상 단원이 아니라 아직 다 배우지 않은 첫 단원(다음 레슨이 나오는 곳)
+  const currentUnit = nextUnintroducedUnit(introducedSet) ?? UNITS[UNITS.length - 1].id;
 
   const scaledTargets = STAGE_TARGETS.map((t) => ({ day: scaleDay(t.day, BASE_TOTAL, totalDays), score: t.score }));
   const mockDay = scaledTargets.find((t) => t.day === dayIndex) ?? null;
@@ -169,6 +172,7 @@ export function makePlan(p: {
     currentUnitId: currentUnit,
     expectedIntroduced,
     introduced,
+    remaining,
     behind,
     newQuota,
     priorityMode,
@@ -182,26 +186,16 @@ function nextUnintroducedUnit(introduced: Set<string>): string | undefined {
 }
 
 /**
- * 오늘 새로 배울 개념 선택. 밀렸으면 이미 시작했어야 할 단원에서
- * 학습 중요도(실제 기출 등장 비율 + 잠정 중요도)가 높은 개념과 진단상 취약 개념부터.
+ * 오늘 새로 배울 개념 선택: 아직 배우지 않은 개념을 커리큘럼 순서대로(빠뜨린 개념이 있으면 그것부터).
+ * 날짜가 지나도 다음 단원으로 건너뛰지 않는다. 시험 직전 구간(priorityMode)에서만
+ * 학습 중요도(실제 기출 등장 비율 + 잠정 중요도)가 높은 개념부터.
  */
-export function pickNewConcepts(plan: Plan, mastery: Map<string, MasteryRecord>, n: number, initialWeak: string[] = []): Concept[] {
+export function pickNewConcepts(plan: Plan, mastery: Map<string, MasteryRecord>, n: number): Concept[] {
   if (n <= 0) return [];
   const notYet = CONCEPTS.filter((c) => !(mastery.get(c.id)?.level ?? 0));
-  const startedUnits = new Set(plan.units.filter((u) => u.startDay <= Math.max(1, plan.dayIndex)).map((u) => u.unitId));
-  const weak = new Set(initialWeak);
   // 중요도를 0.5 단위 구간으로 묶어 비교(일관된 정렬) → 같은 구간 안에서는 커리큘럼 순서
-  const band = (c: Concept) => Math.floor((importanceWeight(c.id) + (weak.has(c.id) ? 1.5 : 0)) * 2) / 2;
-  const sorted = notYet.slice().sort((a, b) => {
-    const sa = startedUnits.has(a.unitId) ? 0 : 1;
-    const sb = startedUnits.has(b.unitId) ? 0 : 1;
-    if (sa !== sb) return sa - sb;
-    if (plan.priorityMode) {
-      const d = band(b) - band(a);
-      if (d !== 0) return d;
-    }
-    return a.order - b.order;
-  });
+  const band = (c: Concept) => Math.floor(importanceWeight(c.id) * 2) / 2;
+  const sorted = notYet.slice().sort((a, b) => (plan.priorityMode ? band(b) - band(a) : 0) || a.order - b.order);
   return sorted.slice(0, n);
 }
 

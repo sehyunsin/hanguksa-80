@@ -242,7 +242,7 @@ export function buildSession(b: BuildCtx): SessionPlan {
 
   const newToday = [...b.mastery.values()].filter((m) => m.introducedAt && sameDay(m.introducedAt, now)).length;
   const newLeft = Math.max(0, b.plan.newQuota - newToday);
-  const newCands = pickNewConcepts(b.plan, b.mastery, newLeft, b.initialWeak);
+  const newCands = pickNewConcepts(b.plan, b.mastery, newLeft);
   let newIdx = 0;
   let dueIdx = 0;
   const exhausted = new Set<Bucket>();

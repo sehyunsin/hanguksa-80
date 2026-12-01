@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONCEPTS, CONCEPT_MAP } from '../src/content';
+import { CONCEPTS, CONCEPT_MAP, UNITS } from '../src/content';
 import { generateMockExam, gradeLabel, parseAnswerKeyText, readiness, scoreAnswers, validateKey } from '../src/engine/exam';
 import type { ExamResult, MasteryRecord } from '../src/engine/model';
 import { makePlan, pickNewConcepts, unitSchedule } from '../src/engine/planner';
@@ -142,19 +142,55 @@ describe('학습 계획', () => {
     expect(plan.learnEnd).toBeLessThan(55);
     expect(plan.units[plan.units.length - 1].endDay).toBe(plan.learnEnd);
   });
-  it('밀리면 시작된 단원에서 학습 중요도(기출 빈도+잠정 중요도)가 높은 개념부터 고른다', () => {
+  const learned = (ids: string[]) => {
+    const t = Date.UTC(2026, 10, 26);
+    return new Map(ids.map((id) => [id, markIntroduced(newMastery(id, t), t)]));
+  };
+  const inOrder = CONCEPTS.slice().sort((a, b) => a.order - b.order);
+
+  it('밀려도 날짜상 단원으로 건너뛰지 않고 배우던 순서대로 이어 간다', () => {
+    // 25일째(권장 일정상 UNIT 6)인데 아무것도 안 배움 → 진행 중 단원은 UNIT 1, 새 개념은 맨 앞부터
     const plan = makePlan({ startDate: '2026-11-26', examDate: '2027-02-13', today: '2026-12-20', dailyMinutes: 80, mastery: new Map() });
     expect(plan.behind).toBeGreaterThan(0);
+    expect(plan.phase).toBe(1);
+    expect(plan.priorityMode).toBe(false);
+    expect(plan.currentUnitId).toBe(UNITS[0].id);
+    expect(pickNewConcepts(plan, new Map(), 10).map((c) => c.id)).toEqual(inOrder.slice(0, 10).map((c) => c.id));
+    // 하루 상한: 기본 분량의 2배를 넘지 않음
+    expect(plan.newQuota).toBeLessThanOrEqual(Math.ceil(CONCEPTS.length / plan.learnEnd) * 2);
+  });
+  it('빠뜨린 개념이 있으면 그것부터, 그다음 이어서 배운다', () => {
+    const u1 = inOrder.filter((c) => c.unitId === UNITS[0].id);
+    const gap = u1[2];
+    const mastery = learned(inOrder.slice(0, u1.length + 3).filter((c) => c !== gap).map((c) => c.id));
+    const plan = makePlan({ startDate: '2026-11-26', examDate: '2027-02-13', today: '2026-12-01', dailyMinutes: 80, mastery });
+    expect(plan.currentUnitId).toBe(UNITS[0].id);
+    const picks = pickNewConcepts(plan, mastery, 3).map((c) => c.id);
+    expect(picks).toEqual([gap.id, inOrder[u1.length + 3].id, inOrder[u1.length + 4].id]);
+  });
+  it('기본 학습 기간이 지나도 남은 개념이 있으면 기본 학습을 이어 가고, 다 배우면 일찍 다음 단계로', () => {
+    const half = learned(inOrder.slice(0, 150).map((c) => c.id));
+    const late = makePlan({ startDate: '2026-11-26', examDate: '2027-02-13', today: '2027-01-24', dailyMinutes: 80, mastery: half }); // 60일째
+    expect(late.dayIndex).toBeGreaterThan(late.learnEnd);
+    expect(late.phase).toBe(1);
+    expect(late.budgets.new).toBeGreaterThan(0);
+    expect(late.newQuota).toBeGreaterThan(0);
+    expect(late.currentUnitId).toBe(inOrder[150].unitId);
+    const all = learned(CONCEPTS.map((c) => c.id));
+    const early = makePlan({ startDate: '2026-11-26', examDate: '2027-02-13', today: '2026-12-30', dailyMinutes: 80, mastery: all });
+    expect(early.phase).toBe(2);
+    expect(early.newQuota).toBe(0);
+  });
+  it('시험 직전 구간에서만 남은 개념을 학습 중요도(기출 빈도+잠정 중요도) 순으로 고른다', () => {
+    const half = learned(inOrder.slice(0, 150).map((c) => c.id));
+    const plan = makePlan({ startDate: '2026-11-26', examDate: '2027-02-13', today: '2027-02-08', dailyMinutes: 80, mastery: half });
+    expect(plan.phase).toBe(3);
     expect(plan.priorityMode).toBe(true);
-    const picks = pickNewConcepts(plan, new Map(), 10);
-    const started = new Set(plan.units.filter((u) => u.startDay <= plan.dayIndex).map((u) => u.unitId));
-    expect(picks.every((c) => started.has(c.unitId))).toBe(true);
-    const rest = CONCEPTS.filter((c) => started.has(c.unitId) && !picks.includes(c));
+    const picks = pickNewConcepts(plan, half, 10);
+    const rest = inOrder.slice(150).filter((c) => !picks.includes(c));
     const minPicked = Math.min(...picks.map((c) => importanceWeight(c.id)));
     const maxRest = Math.max(...rest.map((c) => importanceWeight(c.id)));
     expect(minPicked).toBeGreaterThanOrEqual(maxRest - 0.5);
-    // 하루 상한: 기본 분량의 2배를 넘지 않음
-    expect(plan.newQuota).toBeLessThanOrEqual(Math.ceil(CONCEPTS.length / plan.learnEnd) * 2);
   });
 });
 

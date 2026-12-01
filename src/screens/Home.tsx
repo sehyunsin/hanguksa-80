@@ -139,11 +139,17 @@ export default function Home() {
             </span>
           </div>
           <div className={cx('mt-2 text-sm', plan.behind > 0 ? 'text-warn' : 'text-muted')}>
-            {plan.phase === 1
+            {plan.phase <= 1
               ? plan.behind > 0
-                ? `계획보다 개념 ${plan.behind}개 늦어요 → 실제 기출에 자주 나온 개념부터 나눠서 따라잡아요`
-                : `오늘 새로 배울 개념 약 ${plan.newQuota}개`
-              : '모든 시대 기본 학습 기간이 끝났어요. 기출 유형·오답·실전 위주로 진행합니다.'}
+                ? `권장 일정보다 개념 ${plan.behind}개 늦어요 · 건너뛰지 않고 배우던 순서대로 이어서, 오늘 새 개념 약 ${plan.newQuota}개`
+                : `배우던 순서대로 이어서 · 오늘 새로 배울 개념 약 ${plan.newQuota}개`
+              : plan.phase === 2
+                ? '모든 개념을 한 번씩 배웠어요. 기출 유형·오답·실전 위주로 진행합니다.'
+                : plan.phase === 3
+                  ? plan.remaining > 0
+                    ? `시험 직전이라 남은 개념 ${plan.remaining}개는 기출에 자주 나온 것부터 배워요.`
+                    : '실전 모의고사·취약 개념 위주로 진행합니다.'
+                  : '시험이 끝났어요.'}
           </div>
         </Card>
       </Section>

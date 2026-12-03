@@ -111,7 +111,13 @@ export default function LearnScreen() {
   };
 
   const onNext = () => {
-    if (pendingRef.current) setSt(pendingRef.current);
+    if (!pendingRef.current) return;
+    // 다음 문제와 같은 화면에서 지난 문제의 채점 결과·선택이 보이지 않도록 함께 비운다
+    setResp(null);
+    setUnsure(false);
+    setResult(null);
+    setUC(null);
+    setSt(pendingRef.current);
     pendingRef.current = null;
   };
 
@@ -149,7 +155,7 @@ export default function LearnScreen() {
             </div>
           </div>
         ) : (
-          <QuestionView q={item.q!} revealed={result?.g ?? null} onChange={setResp} />
+          <QuestionView key={item.id} q={item.q!} revealed={result?.g ?? null} onChange={setResp} />
         )}
       </div>
 

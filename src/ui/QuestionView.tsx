@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Grade, Question, Response } from '../engine/questions';
 import { shuffle } from '../engine/util';
 import { Chip, cx } from './kit';
@@ -56,16 +56,17 @@ export default function QuestionView({
       {q.image && <PhotoFigure {...q.image} />}
       <Passage q={q} />
       <div className="mt-4">
+        {/* key: 문제가 바뀌면 입력 상태를 새로 시작(이전 문제의 선택이 남아 화면이 깨지지 않도록) */}
         {q.kind === 'short' ? (
-          <ShortInput q={q} revealed={revealed} onChange={onChange} />
+          <ShortInput key={q.id} q={q} revealed={revealed} onChange={onChange} />
         ) : q.kind === 'match' ? (
-          <MatchInput q={q} revealed={revealed} onChange={onChange} />
+          <MatchInput key={q.id} q={q} revealed={revealed} onChange={onChange} />
         ) : q.kind === 'sort2' ? (
-          <SortInput q={q} revealed={revealed} onChange={onChange} />
+          <SortInput key={q.id} q={q} revealed={revealed} onChange={onChange} />
         ) : q.kind === 'order' ? (
-          <OrderInput q={q} revealed={revealed} onChange={onChange} />
+          <OrderInput key={q.id} q={q} revealed={revealed} onChange={onChange} />
         ) : (
-          <ChoiceInput q={q} revealed={revealed} onChange={onChange} />
+          <ChoiceInput key={q.id} q={q} revealed={revealed} onChange={onChange} />
         )}
       </div>
     </div>
@@ -74,7 +75,6 @@ export default function QuestionView({
 
 function ChoiceInput({ q, revealed, onChange }: { q: Question; revealed: Grade | null; onChange: (r: Response | null) => void }) {
   const [sel, setSel] = useState<string | null>(null);
-  useEffect(() => setSel(null), [q.id]);
   const choose = (id: string) => {
     if (revealed) return;
     setSel(id);
@@ -132,9 +132,8 @@ function ChoiceInput({ q, revealed, onChange }: { q: Question; revealed: Grade |
   );
 }
 
-function ShortInput({ q, revealed, onChange }: { q: Question; revealed: Grade | null; onChange: (r: Response | null) => void }) {
+function ShortInput({ revealed, onChange }: { q: Question; revealed: Grade | null; onChange: (r: Response | null) => void }) {
   const [v, setV] = useState('');
-  useEffect(() => setV(''), [q.id]);
   return (
     <div>
       <input
@@ -157,10 +156,6 @@ function MatchInput({ q, revealed, onChange }: { q: Question; revealed: Grade | 
   const rights = useMemo(() => shuffle(q.pairs!.map((p) => ({ id: p.rightId, text: p.right }))), [q.id]);
   const [map, setMap] = useState<Record<string, string>>({});
   const [left, setLeft] = useState<string | null>(null);
-  useEffect(() => {
-    setMap({});
-    setLeft(null);
-  }, [q.id]);
   const leftIds = q.pairs!.map((p) => p.leftId);
   const colorOf = (leftId: string) => PAIR_COLORS[leftIds.indexOf(leftId) % PAIR_COLORS.length];
   const update = (m: Record<string, string>) => {
@@ -230,7 +225,6 @@ function MatchInput({ q, revealed, onChange }: { q: Question; revealed: Grade | 
 
 function SortInput({ q, revealed, onChange }: { q: Question; revealed: Grade | null; onChange: (r: Response | null) => void }) {
   const [map, setMap] = useState<Record<string, 'A' | 'B'>>({});
-  useEffect(() => setMap({}), [q.id]);
   const set = (id: string, g: 'A' | 'B') => {
     if (revealed) return;
     const m = { ...map, [id]: g };
@@ -266,26 +260,34 @@ function SortInput({ q, revealed, onChange }: { q: Question; revealed: Grade | n
   );
 }
 
+type OrderItem = NonNullable<Question['orderItems']>[number];
+
+/** 누른 순서대로 이 문제의 보기만 돌려준다(이 문제에 없는 id는 무시 — 화면이 깨지지 않도록) */
+export function pickedOrderItems(seq: string[], items: OrderItem[]): OrderItem[] {
+  const byId = new Map(items.map((x) => [x.id, x]));
+  return [...new Set(seq)].flatMap((id) => byId.get(id) ?? []);
+}
+
 function OrderInput({ q, revealed, onChange }: { q: Question; revealed: Grade | null; onChange: (r: Response | null) => void }) {
-  const [seq, setSeq] = useState<string[]>([]);
-  useEffect(() => setSeq([]), [q.id]);
+  const [raw, setSeq] = useState<string[]>([]);
   const items = q.orderItems!;
+  const picked = pickedOrderItems(raw, items);
+  const seq = picked.map((x) => x.id);
   const update = (s: string[]) => {
     setSeq(s);
     onChange(s.length === items.length ? { type: 'order', ids: s } : null);
   };
-  const nameOf = (id: string) => items.find((x) => x.id === id)!;
   return (
     <div>
       <div className="min-h-[120px] space-y-2 rounded-2xl border-2 border-dashed border-line p-2">
         {seq.length === 0 && <div className="p-4 text-center text-sm text-muted">먼저 일어난 것부터 아래에서 차례로 누르세요</div>}
-        {seq.map((id, i) => {
-          const ok = revealed && q.correctOrder![i] === id;
+        {picked.map((it, i) => {
+          const ok = revealed && q.correctOrder![i] === it.id;
           return (
-            <button key={id} onClick={() => !revealed && update(seq.filter((x) => x !== id))} className={cx('flex w-full items-center gap-3 rounded-xl border-2 bg-card px-3 py-2.5 text-left font-semibold', revealed ? (ok ? 'border-ok' : 'border-bad') : 'border-brand')}>
+            <button key={it.id} onClick={() => !revealed && update(seq.filter((x) => x !== it.id))} className={cx('flex w-full items-center gap-3 rounded-xl border-2 bg-card px-3 py-2.5 text-left font-semibold', revealed ? (ok ? 'border-ok' : 'border-bad') : 'border-brand')}>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-sm text-brandink">{i + 1}</span>
-              <span className="flex-1">{nameOf(id).text}</span>
-              {revealed && <span className="text-xs text-muted">{nameOf(id).when}</span>}
+              <span className="flex-1">{it.text}</span>
+              {revealed && <span className="text-xs text-muted">{it.when}</span>}
             </button>
           );
         })}

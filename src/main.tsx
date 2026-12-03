@@ -5,6 +5,7 @@ import App from './App';
 import { getSettings } from './db/repo';
 import './index.css';
 import { initAutoSync } from './sync/sync';
+import ErrorBoundary from './ui/ErrorBoundary';
 
 registerSW({ immediate: true });
 
@@ -19,7 +20,9 @@ getSettings()
     initAutoSync();
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </StrictMode>,
     );
   });
